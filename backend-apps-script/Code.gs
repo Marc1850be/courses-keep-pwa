@@ -12,7 +12,8 @@
  */
 
 const SHEET_NAME = 'Courses';
-const SCRIPT_VERSION = 'v7';
+const CARDS_SHEET_NAME = 'Cartes';
+const SCRIPT_VERSION = 'v8';
 const DEFAULT_KEEP_URL = 'https://keep.google.com/';
 
 // Optionnel : définissez votre code PIN ici ou via Paramètres du projet > Propriétés du script (clé FAMILY_PIN)
@@ -151,6 +152,44 @@ function readAllItems_(sheet) {
   return items;
 }
 
+function getOrCreateCardsSheet_(ss) {
+  let cSheet = ss.getSheetByName(CARDS_SHEET_NAME);
+  if (!cSheet) {
+    cSheet = ss.insertSheet(CARDS_SHEET_NAME);
+  }
+  if (cSheet.getLastRow() === 0) {
+    cSheet.appendRow(['id', 'label', 'type', 'code']);
+    cSheet.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#E8F3EE');
+    cSheet.setFrozenRows(1);
+    cSheet.appendRow(['delhaize', 'Delhaize', 'ean13', '']);
+    cSheet.appendRow(['carrefour', 'Carrefour', 'ean13', '']);
+    cSheet.appendRow(['comarkt', 'Comarkt', 'qr', '']);
+  }
+  return cSheet;
+}
+
+function readAllCards_(ss) {
+  const result = {
+    delhaize: { label: 'Delhaize', type: 'ean13', code: '' },
+    carrefour: { label: 'Carrefour', type: 'ean13', code: '' },
+    comarkt: { label: 'Comarkt', type: 'qr', code: '' },
+  };
+  try {
+    const cSheet = ss.getSheetByName(CARDS_SHEET_NAME);
+    if (!cSheet || cSheet.getLastRow() <= 1) return result;
+    const rows = cSheet.getRange(2, 1, cSheet.getLastRow() - 1, 4).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      const id = String(rows[i][0] || '').trim().toLowerCase();
+      if (!result[id]) continue;
+      const code = String(rows[i][3] || '').trim();
+      result[id].code = code;
+      if (rows[i][1]) result[id].label = String(rows[i][1]).trim();
+      if (rows[i][2]) result[id].type = String(rows[i][2]).trim();
+    }
+  } catch (e) {}
+  return result;
+}
+
 function buildListResponse_(ss, sheet) {
   const items = readAllItems_(sheet).map(function (it) {
     return {
@@ -171,6 +210,7 @@ function buildListResponse_(ss, sheet) {
     keep_url: DEFAULT_KEEP_URL,
     updated_at: new Date().toISOString(),
     items: items,
+    cards: readAllCards_(ss),
   };
 }
 
@@ -428,6 +468,29 @@ function doPost(e) {
       return jsonResponse_({
         reordered: updated,
         list: buildListResponse_(ctx.ss, sheet),
+      });
+    }
+
+    if (action === 'save_cards') {
+      const incoming = payload.cards || {};
+      const cSheet = getOrCreateCardsSheet_(ctx.ss);
+      const specs = [
+        { id: 'delhaize', label: 'Delhaize', type: 'ean13' },
+        { id: 'carrefour', label: 'Carrefour', type: 'ean13' },
+        { id: 'comarkt', label: 'Comarkt', type: 'qr' },
+      ];
+      cSheet.clearContents();
+      cSheet.appendRow(['id', 'label', 'type', 'code']);
+      cSheet.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#E8F3EE');
+      for (let i = 0; i < specs.length; i++) {
+        const s = specs[i];
+        const code = incoming[s.id] && incoming[s.id].code ? String(incoming[s.id].code).trim() : '';
+        cSheet.appendRow([s.id, s.label, s.type, code]);
+      }
+      SpreadsheetApp.flush();
+      return jsonResponse_({
+        ok: true,
+        cards: readAllCards_(ctx.ss),
       });
     }
 

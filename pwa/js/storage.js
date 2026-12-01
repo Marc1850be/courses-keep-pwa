@@ -12,6 +12,71 @@
   const CONFIG_KEY = 'courses_keep_config_v1';
   const CACHE_KEY = 'courses_keep_list_cache_v1';
   const DEMO_KEY = 'courses_keep_demo_items_v1';
+  const CARDS_KEY = 'courses_keep_loyalty_cards_v1';
+
+  const DEFAULT_CARDS = {
+    delhaize: { label: 'Delhaize', type: 'ean13', code: '' },
+    carrefour: { label: 'Carrefour', type: 'ean13', code: '' },
+    comarkt: { label: 'Comarkt', type: 'qr', code: '' },
+  };
+
+  function loadCards() {
+    try {
+      const raw = localStorage.getItem(CARDS_KEY);
+      if (!raw) return JSON.parse(JSON.stringify(DEFAULT_CARDS));
+      const parsed = JSON.parse(raw);
+      return {
+        delhaize: { ...DEFAULT_CARDS.delhaize, ...(parsed.delhaize || {}) },
+        carrefour: { ...DEFAULT_CARDS.carrefour, ...(parsed.carrefour || {}) },
+        comarkt: { ...DEFAULT_CARDS.comarkt, ...(parsed.comarkt || {}) },
+      };
+    } catch (_) {
+      return JSON.parse(JSON.stringify(DEFAULT_CARDS));
+    }
+  }
+
+  function saveCardsLocal(cards) {
+    const merged = {
+      delhaize: { ...DEFAULT_CARDS.delhaize, ...(cards && cards.delhaize ? cards.delhaize : {}) },
+      carrefour: { ...DEFAULT_CARDS.carrefour, ...(cards && cards.carrefour ? cards.carrefour : {}) },
+      comarkt: { ...DEFAULT_CARDS.comarkt, ...(cards && cards.comarkt ? cards.comarkt : {}) },
+    };
+    localStorage.setItem(CARDS_KEY, JSON.stringify(merged));
+    return merged;
+  }
+
+  function hasAnyCardCode(cards) {
+    if (!cards) return false;
+    return Boolean(
+      (cards.delhaize && cards.delhaize.code) ||
+        (cards.carrefour && cards.carrefour.code) ||
+        (cards.comarkt && cards.comarkt.code)
+    );
+  }
+
+  function consumeCardsFromHash() {
+    const hash = global.location.hash || '';
+    if (!hash.startsWith('#cards=')) return null;
+    try {
+      let b64 = hash.slice('#cards='.length).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const data = JSON.parse(new TextDecoder().decode(bytes));
+      const saved = saveCardsLocal({
+        delhaize: { code: String(data.d || '').trim() },
+        carrefour: { code: String(data.c || '').trim() },
+        comarkt: { code: String(data.m || '').trim() },
+      });
+      if (global.history && global.history.replaceState) {
+        global.history.replaceState(null, '', global.location.pathname + global.location.search);
+      }
+      return saved;
+    } catch (_) {
+      return null;
+    }
+  }
 
   const DEFAULT_KEEP_LIST_ID = '';
   const DEFAULT_KEEP_URL = 'https://keep.google.com/';
@@ -311,6 +376,9 @@
       }
       if (this.config.mode === 'apps-script') {
         const data = await this._gasGet('list');
+        if (data.cards && hasAnyCardCode(data.cards)) {
+          saveCardsLocal(data.cards);
+        }
         saveCachedList(data);
         return data;
       }
@@ -506,6 +574,19 @@
       if (res.list) saveCachedList(res.list);
       return res;
     }
+
+    async saveCards(cards) {
+      const savedLocal = saveCardsLocal(cards);
+      if (this.config.mode === 'apps-script' && (this.config.apiUrl || '').trim()) {
+        try {
+          const res = await this._gasPost({ action: 'save_cards', cards: savedLocal });
+          if (res && res.cards) return saveCardsLocal(res.cards);
+        } catch (_) {
+          // Garde quand même les cartes localement hors ligne
+        }
+      }
+      return savedLocal;
+    }
   }
 
   global.CoursesStorage = {
@@ -515,6 +596,10 @@
     loadConfig,
     saveConfig,
     loadCachedList,
+    loadCards,
+    saveCardsLocal,
+    hasAnyCardCode,
+    consumeCardsFromHash,
     buildInviteUrl,
     consumeInviteFromHash,
     formatItemText,

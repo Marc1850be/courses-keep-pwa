@@ -1219,6 +1219,239 @@ html, body {
   transition: height 0.12s ease;
 }
 
+/* ==========================================================================
+   Page dédiée Cartes de fidélité — FOND BLANC PUR FORCÉ (même en mode nuit)
+   ========================================================================== */
+.cards-page {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #FFFFFF !important;
+  color: #111111 !important;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  animation: fadeInPage 0.18s ease;
+}
+
+@keyframes fadeInPage {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.cards-page-inner {
+  width: 100%;
+  max-width: 560px;
+  min-height: 100%;
+  margin: 0 auto;
+  background: #FFFFFF;
+  color: #111111;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(24px + var(--safe-bottom));
+}
+
+.cards-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(12px + var(--safe-top)) 14px 10px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #EAEAEA;
+}
+
+.cards-header h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: #111111;
+  letter-spacing: -0.01em;
+}
+
+.cards-icon-btn {
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: #F4F4F5;
+  color: #111111;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.cards-icon-btn:active {
+  transform: scale(0.92);
+  background: #E4E4E7;
+}
+
+.cards-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 14px 16px 10px;
+  background: #FFFFFF;
+}
+
+.card-tab {
+  border: 1.5px solid #E5E7EB;
+  border-radius: 14px;
+  background: #F9FAFB;
+  color: #374151;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  padding: 12px 6px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.card-tab:active {
+  transform: scale(0.96);
+}
+
+.card-tab.active[data-store="delhaize"] {
+  background: #D62828;
+  border-color: #D62828;
+  color: #FFFFFF;
+}
+
+.card-tab.active[data-store="carrefour"] {
+  background: #1D4ED8;
+  border-color: #1D4ED8;
+  color: #FFFFFF;
+}
+
+.card-tab.active[data-store="comarkt"] {
+  background: #1E3A8A;
+  border-color: #1E3A8A;
+  color: #FFFFFF;
+}
+
+.cards-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 18px 28px;
+  background: #FFFFFF;
+  text-align: center;
+}
+
+.card-store-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: var(--radius-full);
+  font-size: 0.9rem;
+  font-weight: 800;
+  margin-bottom: 20px;
+  color: #FFFFFF;
+}
+
+.card-store-pill[data-store="delhaize"] { background: #D62828; }
+.card-store-pill[data-store="carrefour"] { background: #1D4ED8; }
+.card-store-pill[data-store="comarkt"] { background: #1E3A8A; }
+
+.card-code-box {
+  width: 100%;
+  background: #FFFFFF;
+  padding: 18px 12px;
+  border-radius: 18px;
+  border: 1px solid #ECECEC;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+}
+
+.card-caption {
+  margin: 14px 0 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #6B7280;
+}
+
+.card-empty-msg {
+  color: #4B5563;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  max-width: 300px;
+}
+
+.card-empty-msg button {
+  margin-top: 12px;
+  border: none;
+  border-radius: 10px;
+  background: #111111;
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+
+.cards-edit-panel {
+  padding: 16px 18px 24px;
+  background: #FFFFFF;
+  border-top: 1px solid #EAEAEA;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cards-edit-panel label {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #111111;
+  margin-bottom: 4px;
+}
+
+.cards-edit-panel input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid #D1D5DB;
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #111111;
+  font-family: ui-monospace, 'Courier New', monospace;
+  font-size: 0.9rem;
+}
+
+.cards-edit-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.cards-edit-actions button {
+  flex: 1;
+  border: none;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cards-btn-save {
+  background: #2D6A4F;
+  color: #FFFFFF;
+}
+
+.cards-btn-cancel {
+  background: #F3F4F6;
+  color: #111111;
+}
+
 /* Bannière compacte de saisie du prénom */
 .name-banner {
   margin-top: 10px;

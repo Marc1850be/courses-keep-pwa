@@ -1,10 +1,11 @@
-const CACHE_NAME = 'courses-keep-pwa-v7';
+const CACHE_NAME = 'courses-keep-pwa-v8';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
   './css/styles.css',
   './js/storage.js',
+  './js/barcodes.js',
   './js/speech.js',
   './js/app.js',
   './icons/icon-192.png',

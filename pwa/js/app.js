@@ -11,12 +11,17 @@
     DEFAULT_KEEP_URL,
     saveConfig,
     loadCachedList,
+    loadCards,
+    saveCardsLocal,
+    hasAnyCardCode,
+    consumeCardsFromHash,
     buildInviteUrl,
     consumeInviteFromHash,
     formatFirstName,
     clampQuantity,
   } = window.CoursesStorage;
 
+  const { renderLoyaltyCodeSvg } = window.CoursesBarcodes;
   const { VoiceDictation, vibrate } = window.CoursesSpeech;
 
   const storage = new ShoppingStorage();
@@ -42,6 +47,8 @@
     dragging: false,
     nameBannerDismissed: false,
     gsiScriptLoaded: false,
+    activeCardStore: localStorage.getItem('courses_keep_active_card_v1') || 'delhaize',
+    wakeLock: null,
   };
 
   // Références DOM
@@ -50,9 +57,24 @@
     modeBadge: document.getElementById('mode-badge'),
     syncStatus: document.getElementById('sync-status'),
     keepExternalLink: document.getElementById('keep-external-link'),
+    btnCards: document.getElementById('btn-cards'),
     btnRefresh: document.getElementById('btn-refresh'),
     btnShare: document.getElementById('btn-share'),
     btnSettings: document.getElementById('btn-settings'),
+
+    // Page Cartes de fidélité
+    cardsPage: document.getElementById('cards-page'),
+    btnCardsBack: document.getElementById('btn-cards-back'),
+    btnCardsEdit: document.getElementById('btn-cards-edit'),
+    cardsStage: document.getElementById('cards-stage'),
+    cardStorePill: document.getElementById('card-store-pill'),
+    cardCodeBox: document.getElementById('card-code-box'),
+    cardCaption: document.getElementById('card-caption'),
+    cardsEditForm: document.getElementById('cards-edit-form'),
+    cardInputDelhaize: document.getElementById('card-input-delhaize'),
+    cardInputCarrefour: document.getElementById('card-input-carrefour'),
+    cardInputComarkt: document.getElementById('card-input-comarkt'),
+    btnCardsCancelEdit: document.getElementById('btn-cards-cancel-edit'),
 
     installBanner: document.getElementById('install-banner'),
     btnInstallPwa: document.getElementById('btn-install-pwa'),
@@ -1312,15 +1334,176 @@
   }
 
   /* ==========================================================================
+     Page dédiée Cartes de fidélité (Delhaize / Carrefour / Comarkt)
+     Fond blanc pur forcé même en mode nuit + Wake Lock anti-veille en caisse
+     ========================================================================== */
+  const CARD_STORES = ['delhaize', 'carrefour', 'comarkt'];
+  const STORE_META = {
+    delhaize: { label: 'Delhaize', caption: 'Carte SuperPlus · Présentez le code-barres au scanner' },
+    carrefour: { label: 'Carrefour', caption: 'Bonus Card · Présentez le code-barres au scanner' },
+    comarkt: { label: 'Comarkt · Xtra', caption: 'Carte Xtra (Colruyt Group) · Présentez le QR code au scanner' },
+  };
+
+  async function requestCardsWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !state.wakeLock) {
+        state.wakeLock = await navigator.wakeLock.request('screen');
+        state.wakeLock.addEventListener('release', () => {
+          state.wakeLock = null;
+        });
+      }
+    } catch (_) {}
+  }
+
+  function releaseCardsWakeLock() {
+    try {
+      if (state.wakeLock) {
+        state.wakeLock.release();
+        state.wakeLock = null;
+      }
+    } catch (_) {}
+  }
+
+  function renderLoyaltyCard() {
+    const storeId = CARD_STORES.includes(state.activeCardStore) ? state.activeCardStore : 'delhaize';
+    state.activeCardStore = storeId;
+    try {
+      localStorage.setItem('courses_keep_active_card_v1', storeId);
+    } catch (_) {}
+
+    document.querySelectorAll('.card-tab').forEach((tab) => {
+      const active = tab.dataset.store === storeId;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+
+    const cards = loadCards();
+    const card = cards[storeId] || { type: storeId === 'comarkt' ? 'qr' : 'ean13', code: '' };
+    const meta = STORE_META[storeId];
+
+    els.cardStorePill.dataset.store = storeId;
+    els.cardStorePill.textContent = meta.label;
+
+    if (card.code) {
+      els.cardCodeBox.innerHTML = renderLoyaltyCodeSvg(card.type, card.code);
+      els.cardCaption.textContent = meta.caption;
+    } else {
+      els.cardCodeBox.innerHTML =
+        `<div class="card-empty-msg">` +
+        `Aucune carte enregistrée pour <strong>${meta.label}</strong>.` +
+        `<br/><button type="button" id="btn-inline-edit-cards">Configurer mes cartes</button>` +
+        `</div>`;
+      els.cardCaption.textContent = 'Touchez le crayon en haut à droite pour ajouter vos codes.';
+      const inlineBtn = document.getElementById('btn-inline-edit-cards');
+      if (inlineBtn) inlineBtn.addEventListener('click', openCardsEditor);
+    }
+  }
+
+  function openCardsEditor() {
+    const cards = loadCards();
+    els.cardInputDelhaize.value = (cards.delhaize && cards.delhaize.code) || '';
+    els.cardInputCarrefour.value = (cards.carrefour && cards.carrefour.code) || '';
+    els.cardInputComarkt.value = (cards.comarkt && cards.comarkt.code) || '';
+    els.cardsEditForm.classList.remove('hidden');
+    els.cardsStage.classList.add('hidden');
+  }
+
+  function closeCardsEditor() {
+    els.cardsEditForm.classList.add('hidden');
+    els.cardsStage.classList.remove('hidden');
+    renderLoyaltyCard();
+  }
+
+  function openCardsPage(optionalStore) {
+    if (optionalStore && CARD_STORES.includes(optionalStore)) {
+      state.activeCardStore = optionalStore;
+    }
+    closeCardsEditor();
+    els.cardsPage.classList.remove('hidden');
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', '#FFFFFF');
+    requestCardsWakeLock();
+  }
+
+  function closeCardsPage() {
+    els.cardsPage.classList.add('hidden');
+    releaseCardsWakeLock();
+    applyTheme(storage.config.theme);
+  }
+
+  els.btnCards.addEventListener('click', () => openCardsPage());
+  els.btnCardsBack.addEventListener('click', () => closeCardsPage());
+  els.btnCardsEdit.addEventListener('click', () => {
+    if (els.cardsEditForm.classList.contains('hidden')) openCardsEditor();
+    else closeCardsEditor();
+  });
+  els.btnCardsCancelEdit.addEventListener('click', () => closeCardsEditor());
+
+  document.querySelectorAll('.card-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      state.activeCardStore = tab.dataset.store;
+      closeCardsEditor();
+      vibrate(10, storage.config.feedback);
+    });
+  });
+
+  // Glissement horizontal gauche / droite pour changer d'onglet magasin
+  let cardSwipeStartX = null;
+  els.cardsStage.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches && e.touches.length === 1) cardSwipeStartX = e.touches[0].clientX;
+    },
+    { passive: true }
+  );
+  els.cardsStage.addEventListener(
+    'touchend',
+    (e) => {
+      if (cardSwipeStartX === null || !e.changedTouches || !e.changedTouches[0]) return;
+      const dx = e.changedTouches[0].clientX - cardSwipeStartX;
+      cardSwipeStartX = null;
+      if (Math.abs(dx) < 55) return;
+      const idx = CARD_STORES.indexOf(state.activeCardStore);
+      const nextIdx = dx < 0 ? Math.min(CARD_STORES.length - 1, idx + 1) : Math.max(0, idx - 1);
+      if (nextIdx !== idx) {
+        state.activeCardStore = CARD_STORES[nextIdx];
+        renderLoyaltyCard();
+        vibrate(10, storage.config.feedback);
+      }
+    },
+    { passive: true }
+  );
+
+  els.cardsEditForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const updated = {
+      delhaize: { code: els.cardInputDelhaize.value.replace(/\s+/g, '') },
+      carrefour: { code: els.cardInputCarrefour.value.replace(/\s+/g, '') },
+      comarkt: { code: els.cardInputComarkt.value.trim() },
+    };
+    await storage.saveCards(updated);
+    closeCardsEditor();
+    showToast('Cartes de fidélité enregistrées !');
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !els.cardsPage.classList.contains('hidden')) {
+      closeCardsPage();
+    }
+  });
+
+  /* ==========================================================================
      Démarrage de l'application
      ========================================================================== */
   async function bootstrap() {
-    // 1. Lien d'invitation magique (#invite=...) partagé par un membre de la famille
+    // 1. Lien d'invitation magique (#invite=...) ou import privé des cartes (#cards=...)
     const invitedConfig = consumeInviteFromHash();
     if (invitedConfig) {
       storage.config = invitedConfig;
       showToast('Configuration familiale appliquée automatiquement !', { duration: 4000 });
     }
+
+    const importedCards = consumeCardsFromHash();
 
     // 2. Préférences locales (thème, position gauche/droite du micro, prénom)
     applyTheme(storage.config.theme);
@@ -1328,7 +1511,9 @@
     updateNameBanner();
 
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-      if (storage.config.theme === 'auto') applyTheme('auto');
+      if (storage.config.theme === 'auto' && els.cardsPage.classList.contains('hidden')) {
+        applyTheme('auto');
+      }
     });
 
     // 3. Affichage instantané depuis le cache local pendant la synchronisation
@@ -1346,6 +1531,13 @@
         // Hébergement statique sans backend Python configuré : bascule automatique en Démo local
         storage.config = saveConfig({ mode: 'demo' });
       }
+    }
+
+    // 4b. Si des cartes privées viennent d'être importées via #cards=..., on les synchronise aussi vers la feuille privée
+    if (importedCards && hasAnyCardCode(importedCards)) {
+      await storage.saveCards(importedCards);
+      openCardsPage('delhaize');
+      showToast('Cartes Delhaize, Carrefour & Comarkt enregistrées !', { duration: 4000 });
     }
 
     // 5. Chargement de la liste
